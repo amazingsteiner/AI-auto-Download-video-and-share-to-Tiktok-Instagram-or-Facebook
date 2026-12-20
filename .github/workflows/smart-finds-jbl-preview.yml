@@ -1,4 +1,4 @@
-name: Smart Finds product photo asset preparation
+name: Smart Finds stock footage preview
 on:
   push:
     branches: [smart-finds-jbl-preview]
@@ -6,24 +6,21 @@ on:
 permissions:
   contents: read
 jobs:
-  assets:
+  stock:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Fetch official product photography
+      - name: Retrieve public free stock footage
         run: |
           mkdir -p assets
-          curl --fail --location --max-time 25 'https://kh.jbl.com/on/demandware.static/-/Sites-masterCatalog_Harman/default/dwb2f6216f/JBL_GO_4_3_4_LEFT_BLACK_48178_x1.png' -o assets/product.png || true
-          curl --fail --location --max-time 25 'https://kh.jbl.com/on/demandware.static/-/Sites-masterCatalog_Harman/default/dwf439cac6/pdfs/JBL%20Go%204_%20Specsheet_EN.pdf' -o assets/spec.pdf || true
-          if [ -s assets/spec.pdf ]; then
-            sudo apt-get install -y -qq poppler-utils >/dev/null
-            pdfimages -j -p assets/spec.pdf assets/photo
-            rm assets/spec.pdf
-          fi
-          file assets/*
+          curl -fL --max-time 25 'https://www.pexels.com/download/video/10419503/' -o assets/water.mp4 || true
+          curl -fL --max-time 25 'https://www.pexels.com/download/video/8774690/' -o assets/lifestyle.mp4 || true
+          for f in assets/*.mp4; do
+            if ! ffprobe -v error "$f"; then rm -f "$f"; else ffmpeg -v error -y -i "$f" -t 5 -vf 'scale=-2:720' -an -c:v libx264 -preset fast -crf 24 "${f%.mp4}-preview.mp4" && rm "$f"; fi
+          done
       - uses: actions/upload-artifact@v4
         with:
-          name: jbl-official-product-closeups
+          name: smart-finds-stock
           path: assets/
           if-no-files-found: error
           retention-days: 1
