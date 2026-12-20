@@ -1,4 +1,4 @@
-name: Smart Finds stock footage preview
+name: Smart Finds public catalogue
 on:
   push:
     branches: [smart-finds-jbl-preview]
@@ -6,21 +6,43 @@ on:
 permissions:
   contents: read
 jobs:
-  stock:
+  catalogue:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
     steps:
-      - name: Retrieve public free stock footage
+      - name: Read public storefronts
         run: |
-          mkdir -p assets
-          curl -fL --max-time 25 'https://www.pexels.com/download/video/10419503/' -o assets/water.mp4 || true
-          curl -fL --max-time 25 'https://www.pexels.com/download/video/8774690/' -o assets/lifestyle.mp4 || true
-          for f in assets/*.mp4; do
-            if ! ffprobe -v error "$f"; then rm -f "$f"; else ffmpeg -v error -y -i "$f" -t 5 -vf 'scale=-2:720' -an -c:v libx264 -preset fast -crf 24 "${f%.mp4}-preview.mp4" && rm "$f"; fi
-          done
+          mkdir -p catalog
+          python -m pip install --quiet playwright
+          python -m playwright install chromium
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright
+          from pathlib import Path
+          import json
+          urls={'benable':'https://benable.com/amazing32','shopmy':'https://shopmy.us/shop/mrblessingnkosigmailcom'}
+          with sync_playwright() as p:
+            browser=p.chromium.launch()
+            for name,url in urls.items():
+              page=browser.new_page()
+              try:
+                r=page.goto(url,wait_until='domcontentloaded',timeout=25000)
+                page.wait_for_timeout(4000)
+                print(name,r.status if r else None,page.title())
+                if not r or r.status>=400:
+                  print('Page unavailable; no retries')
+                  continue
+                for _ in range(5):
+                  page.mouse.wheel(0,1800)
+                  page.wait_for_timeout(400)
+                data=page.evaluate("""() => ({title: document.title, text: document.body.innerText, links:[...document.querySelectorAll('a[href]')].map(a=>({name:a.innerText.trim(),url:a.href})), images:[...document.images].map(a=>({alt:a.alt,url:a.currentSrc}))})""")
+                Path('catalog/'+name+'.json').write_text(json.dumps(data,ensure_ascii=False,indent=2))
+              except Exception as e: print(name,repr(e))
+              finally: page.close()
+            browser.close()
+          PY
       - uses: actions/upload-artifact@v4
         with:
-          name: smart-finds-stock
-          path: assets/
+          name: public-storefront-catalogues
+          path: catalog/
           if-no-files-found: error
           retention-days: 1
