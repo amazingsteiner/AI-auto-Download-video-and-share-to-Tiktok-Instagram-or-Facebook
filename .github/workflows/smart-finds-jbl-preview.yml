@@ -13,12 +13,17 @@ jobs:
       - name: Fetch official product photography
         run: |
           mkdir -p assets
-          curl --fail --location --max-time 30 --retry 1 'https://www.jbl.com/dw/image/v2/BFND_PRD/on/demandware.static/-/Sites-masterCatalog_Harman/default/dwb2f6216f/JBL_GO_4_3_4_LEFT_BLACK_48178_x1.png?sh=535&sw=535' -o assets/product.png || true
-          curl --fail --location --max-time 30 --retry 1 'https://kh.jbl.com/on/demandware.static/-/Sites-masterCatalog_Harman/default/dw616f80bc/pdp/JBL_GO_4_LIFESTYLE_03_904x560px.png' -o assets/lifestyle.png || true
+          curl --fail --location --max-time 25 'https://kh.jbl.com/on/demandware.static/-/Sites-masterCatalog_Harman/default/dwb2f6216f/JBL_GO_4_3_4_LEFT_BLACK_48178_x1.png' -o assets/product.png || true
+          curl --fail --location --max-time 25 'https://kh.jbl.com/on/demandware.static/-/Sites-masterCatalog_Harman/default/dwf439cac6/pdfs/JBL%20Go%204_%20Specsheet_EN.pdf' -o assets/spec.pdf || true
+          if [ -s assets/spec.pdf ]; then
+            sudo apt-get install -y -qq poppler-utils >/dev/null
+            pdfimages -j -p assets/spec.pdf assets/photo
+            rm assets/spec.pdf
+          fi
           file assets/*
       - uses: actions/upload-artifact@v4
         with:
-          name: jbl-official-product-assets
+          name: jbl-official-product-closeups
           path: assets/
           if-no-files-found: error
           retention-days: 1
