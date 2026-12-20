@@ -1,4 +1,4 @@
-name: Smart Finds catalogue and product photography
+name: Smart Finds Benable product photos
 on:
   push:
     branches: [smart-finds-jbl-preview]
@@ -6,91 +6,35 @@ on:
 permissions:
   contents: read
 jobs:
-  catalogue:
+  photos:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
     steps:
-      - name: Retrieve publicly visible products
+      - name: Download listed public product images
         run: |
-          mkdir -p catalog/images
-          python -m pip install --quiet playwright requests pillow
-          python -m playwright install chromium
+          mkdir -p photos
+          python -m pip install --quiet requests pillow
           python - <<'PY'
-          import asyncio, json, re, requests, pathlib, io
+          import requests, io, concurrent.futures
           from PIL import Image
-          from playwright.async_api import async_playwright
-          from urllib.parse import urlparse
-          root=pathlib.Path('catalog')
-          urls={'benable':'https://benable.com/amazing32','shopmy':'https://shopmy.us/shop/mrblessingnkosigmailcom'}
-          async def read(page,url,scroll=2):
-            r=await page.goto(url,wait_until='domcontentloaded',timeout=30000)
-            if not r or r.status>=400: return {'url':url,'status':r.status if r else None}
-            await page.wait_for_timeout(1200)
-            for _ in range(scroll):
-              await page.evaluate('window.scrollTo(0, document.body.scrollHeight)')
-              await page.wait_for_timeout(350)
-            return await page.evaluate("""() => ({url:location.href,title:document.title,text:document.body.innerText,links:[...document.querySelectorAll('a[href]')].map(a=>({name:a.innerText.trim(),url:a.href,images:[...a.querySelectorAll('img')].map(i=>({alt:i.alt,url:i.currentSrc}))})),images:[...document.images].map(a=>({alt:a.alt,url:a.currentSrc}))})""")
-          async def main():
-            async with async_playwright() as p:
-              browser=await p.chromium.launch()
-              ctx=await browser.new_context()
-              p1=await ctx.new_page(); b=await read(p1,urls['benable']);await p1.close()
-              p2=await ctx.new_page(); s=await read(p2,urls['shopmy'],12)
-              root.joinpath('shopmy.json').write_text(json.dumps(s,ensure_ascii=False))
-              # Read category tabs, if present, using normal visible page controls.
-              categories=re.findall(r'^([A-Z][A-Z &,’\-]+)\n(\d+)$',s.get('text',''),re.M)
-              async def get_category(name,n):
-                page=await ctx.new_page()
-                try:
-                  await read(page,urls['shopmy'],0)
-                  loc=page.get_by_text(name,exact=True).first
-                  if await loc.count() and await loc.is_visible():
-                    await loc.click(timeout=3500)
-                    await page.wait_for_timeout(1000)
-                    for _ in range(min(8,max(2,int(n)//8))):
-                      await page.evaluate('window.scrollTo(0, document.body.scrollHeight)')
-                      await page.wait_for_timeout(400)
-                    data=await page.evaluate("""() => ({url:location.href,text:document.body.innerText,links:[...document.querySelectorAll('a[href]')].map(a=>({name:a.innerText.trim(),url:a.href,images:[...a.querySelectorAll('img')].map(i=>({alt:i.alt,url:i.currentSrc}))})),images:[...document.images].map(i=>({alt:i.alt,url:i.currentSrc}))})""")
-                    root.joinpath('shopmy-cat-'+re.sub('[^a-z0-9]+','-',name.lower())+'.json').write_text(json.dumps(data,ensure_ascii=False))
-                except Exception as e: print('category',name,repr(e))
-                finally: await page.close()
-              lists={a['url']:a['name'] for a in b.get('links',[]) if '/amazing32/' in a['url'] and re.search(r'\d+ items?',a['name'])}
-              root.joinpath('benable-profile.json').write_text(json.dumps(b,ensure_ascii=False))
-              sem=asyncio.Semaphore(4)
-              async def get_list(url,name):
-                async with sem:
-                  page=await ctx.new_page()
-                  try:
-                    data=await read(page,url,4)
-                    root.joinpath('benable-'+urlparse(url).path.rsplit('/',1)[-1]+'.json').write_text(json.dumps(data,ensure_ascii=False))
-                  except Exception as e: print(url,repr(e))
-                  finally: await page.close()
-              async def cat_bounded(name,n):
-                async with sem: await get_category(name,n)
-              await p2.close()
-              await asyncio.gather(*(get_list(u,n) for u,n in lists.items()),*(cat_bounded(n,c) for n,c in categories[:33]))
-              await browser.close()
-          asyncio.run(main())
-          # Download real images for the first batch, taken directly from the user's storefront.
-          for platform,file in [('shopmy','shopmy.json')]:
-            d=json.loads(root.joinpath(file).read_text())
-            products={a['name']:a['url'] for a in d.get('links',[]) if '/shop/product/' in a['url'] and a['name']}
-            images={i['alt']:i['url'] for i in d.get('images',[]) if i['alt'] and i['url'].startswith('https://')}
-            manifest=[]
-            for i,(name,url) in enumerate(products.items()):
-              if name not in images: continue
-              try:
-                r=requests.get(images[name],timeout=15);r.raise_for_status()
-                im=Image.open(io.BytesIO(r.content)).convert('RGB');im.thumbnail((1000,1000))
-                dest='images/shopmy-%03d.jpg'%i
-                im.save(root/dest,quality=90)
-                manifest.append({'name':name,'url':url,'image':dest,'source_image':images[name]})
-              except Exception as e: print(name,repr(e))
-            root.joinpath('first-batch.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2))
+          from pathlib import Path
+          paths=["92275829/full_size/61f5b7bb5869ff47a828.png","92275858/full_size/9acfd7eec585f70587e1.jpeg","92396453/full_size/edd30a7841dcc720e500.png","92277171/full_size/e413df53b9b280fcea06.png","92277191/full_size/cdd5d27bffbaf52b41cd.png","92399562/full_size/2e777e9b2605982ccd8e.png","92399590/full_size/99f0449ae8f7b412ff0d.png","92276292/full_size/e9b5a95401d38aa0762e.jpeg","92276304/full_size/9db06d2cb8c0f04c5811.jpeg","92396879/full_size/5a93ef4fcf211eee993b.jpeg","92396916/full_size/41ff55e64e05f891fc8f.jpeg","92286635/full_size/8c3e2c93bba7d6883b18.png"]
+          def fetch(pair):
+            i,path=pair
+            try:
+              r=requests.get('https://assets.benable.com/rec_object_photos/'+path,timeout=45)
+              r.raise_for_status()
+              im=Image.open(io.BytesIO(r.content)).convert('RGB')
+              im.thumbnail((1200,1200))
+              im.save(Path('photos')/f'benable-{i+55:03d}.jpg',quality=92)
+              print(i+55,im.size)
+            except Exception as e: print(i+55,repr(e))
+          with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
+            list(ex.map(fetch,enumerate(paths)))
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: smart-finds-product-catalogue
-          path: catalog/
+          name: benable-first-product-photos
+          path: photos/
           if-no-files-found: error
           retention-days: 2
